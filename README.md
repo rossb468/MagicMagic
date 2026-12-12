@@ -1,0 +1,46 @@
+# MagicMagic
+
+A macOS menu bar app that captures your Magic Online draft (running in a Windows VM) with a hotkey, sends it to Claude, and shows the top 3 picks in a floating panel.
+
+## Setup
+
+1. Install XcodeGen and generate the project:
+   ```sh
+   brew install xcodegen
+   xcodegen
+   open MagicMagic.xcodeproj
+   ```
+2. Build and run (⌘R). The app lives in the menu bar (wand icon), with no Dock icon.
+3. In Settings:
+   - Paste an Anthropic API key from console.anthropic.com. It's stored in the Keychain, never in this repo.
+   - Enter the set code you're drafting (e.g. `TLA`) and download its 17lands ratings.
+   - Pick your VM's window under **Capture**.
+4. macOS will ask for **Screen Recording** permission on the first capture. Grant it in System Settings → Privacy & Security, then relaunch.
+
+Rerun `xcodegen` after pulling changes that add or remove files.
+
+## Using it
+
+- With a pack on screen, press **⌃⌥⌘P** (or click **Analyze**).
+- Click the card you took to log it. The draft history goes into the next request, so Claude knows your pool and what wheels.
+- Use **New Draft** before each draft.
+
+If the hotkey doesn't fire while the VM has focus, the VM is capturing the keystroke. Use the panel's Analyze button, or check your VM's keyboard settings so macOS shortcuts pass through.
+
+## Signing note
+
+The project is ad-hoc signed so it builds with no setup. The downside is that macOS may ask again for Screen Recording and Keychain access after each rebuild. To fix that, set your team in `project.yml`:
+
+```yaml
+CODE_SIGN_STYLE: Automatic
+DEVELOPMENT_TEAM: YOURTEAMID
+```
+
+then run `xcodegen` again.
+
+## Layout
+
+- `App/`: app entry point, `AppState` (draft + analysis flow), window management
+- `Services/`: Claude API client, 17lands ratings, ScreenCaptureKit capture, hotkey, Keychain
+- `Models/`: data types, prompt, settings
+- `Views/`: floating panel, settings, menu
