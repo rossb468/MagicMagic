@@ -16,15 +16,21 @@ final class AppState: ObservableObject {
     @Published private(set) var analysis: PackAnalysis?
     @Published private(set) var picks: [CardPick] = []
     @Published private(set) var lastTaken: String?
+    @Published private(set) var deck: DeckBuild?
+    @Published private(set) var deckStatus: Status = .idle
 
     let settings = SettingsStore()
     let ratings = RatingsStore()
     private let windows = WindowManager()
 
     var isBusy: Bool { status == .capturing || status == .thinking }
+    var isBuildingDeck: Bool { deckStatus == .thinking }
+    /// The cards logged so far, one entry per copy.
+    var pool: [String] { picks.map(\.taken) }
 
     func launch() {
         picks = DraftStorage.load()
+        deck = DeckStorage.load()
         if !settings.setCode.isEmpty {
             Task { await ratings.load(set: settings.setCode, format: settings.format, force: false) }
         }
@@ -34,6 +40,7 @@ final class AppState: ObservableObject {
 
     func showPanel() { windows.showPanel(self) }
     func showSettings() { windows.showSettings(self) }
+    func showDeck() { windows.showDeck(self) }
 
     func analyzeFromUI() {
         showPanel()
@@ -80,6 +87,59 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Shows the current build, or builds one if there isn't one yet.
+    func openDeck() {
+        if deck == nil {
+            buildDeckFromUI()
+        } else {
+            showDeck()
+        }
+    }
+
+    func buildDeckFromUI(request: String? = nil) {
+        showDeck()
+        Task { await buildDeck(request: request) }
+    }
+
+    /// Builds a 40-card deck from the logged pool. With a request, revises the current build.
+    func buildDeck(request: String? = nil) async {
+        guard !isBuildingDeck else { return }
+        guard !picks.isEmpty else {
+            deckStatus = .error("Log some picks first.")
+            return
+        }
+        guard let apiKey = settings.apiKey, !apiKey.isEmpty else {
+            deckStatus = .error("Add your Anthropic API key in Settings.")
+            showSettings()
+            return
+        }
+
+        deckStatus = .thinking
+        do {
+            if !settings.setCode.isEmpty && !ratings.isLoaded(set: settings.setCode, format: settings.format) {
+                await ratings.load(set: settings.setCode, format: settings.format, force: false)
+            }
+            let trimmed = request?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let builtFrom = picks.count
+            let client = ClaudeClient(apiKey: apiKey, model: settings.model)
+            var result = try await client.buildDeck(
+                systemPrompt: Prompt.deckSystem,
+                userText: Prompt.deckUserText(
+                    pool: pool,
+                    rating: { [ratings] in ratings.rating(for: $0) },
+                    previous: deck,
+                    request: trimmed
+                )
+            )
+            result.builtFromPicks = builtFrom
+            deck = result
+            DeckStorage.save(result)
+            deckStatus = .idle
+        } catch {
+            deckStatus = .error(error.localizedDescription)
+        }
+    }
+
     func recordPick(_ card: String) {
         let name = card.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
@@ -107,6 +167,9 @@ final class AppState: ObservableObject {
         analysis = nil
         lastTaken = nil
         status = .idle
+        deck = nil
+        deckStatus = .idle
         DraftStorage.save(picks)
+        DeckStorage.save(nil)
     }
 }

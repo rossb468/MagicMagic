@@ -138,11 +138,7 @@ final class RatingsStore: ObservableObject {
 
     private static func key(_ set: String, _ format: String) -> String { "\(set)-\(format)" }
 
-    private static func normalize(_ name: String) -> String {
-        name.lowercased()
-            .replacingOccurrences(of: "’", with: "'")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    private static func normalize(_ name: String) -> String { CardName.normalize(name) }
 
     private static func today() -> String {
         let formatter = DateFormatter()

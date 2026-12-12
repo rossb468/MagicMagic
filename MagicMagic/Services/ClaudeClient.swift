@@ -7,7 +7,7 @@ struct ClaudeClient {
 
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
 
-    private static let tool: [String: Any] = [
+    private static let pickTool: [String: Any] = [
         "name": "submit_picks",
         "description": "Report the cards in the current booster and the top 3 picks.",
         "input_schema": [
@@ -53,19 +53,73 @@ struct ClaudeClient {
         ],
     ]
 
+    private static let deckTool: [String: Any] = [
+        "name": "submit_deck",
+        "description": "Report the 40-card deck built from the player's pool.",
+        "input_schema": [
+            "type": "object",
+            "properties": [
+                "colors": [
+                    "type": "string",
+                    "description": "Deck colors in WUBRG letters, lowercase for a splash, e.g. UB or UBr.",
+                ],
+                "archetype": [
+                    "type": "string",
+                    "description": "Short label, e.g. \"UB control\" or \"RW go-wide aggro\".",
+                ],
+                "main_deck": [
+                    "type": "array",
+                    "description": "Every non-basic card in the 40, including nonbasic lands from the pool. No basic lands.",
+                    "items": [
+                        "type": "object",
+                        "properties": [
+                            "card": ["type": "string", "description": "Exact English name, as in the pool."],
+                            "count": ["type": "integer", "minimum": 1],
+                            "mana_value": ["type": "integer", "description": "Printed mana value (front face). 0 for lands."],
+                            "kind": ["type": "string", "enum": ["creature", "noncreature", "land"]],
+                        ],
+                        "required": ["card", "count", "mana_value", "kind"],
+                    ],
+                ],
+                "basic_lands": [
+                    "type": "object",
+                    "properties": [
+                        "plains": ["type": "integer", "minimum": 0],
+                        "island": ["type": "integer", "minimum": 0],
+                        "swamp": ["type": "integer", "minimum": 0],
+                        "mountain": ["type": "integer", "minimum": 0],
+                        "forest": ["type": "integer", "minimum": 0],
+                    ],
+                    "required": ["plains", "island", "swamp", "mountain", "forest"],
+                ],
+                "sideboard_options": [
+                    "type": "array",
+                    "maxItems": 5,
+                    "description": "Pool cards left out that are worth bringing in, and when.",
+                    "items": [
+                        "type": "object",
+                        "properties": [
+                            "card": ["type": "string"],
+                            "reason": ["type": "string", "description": "15 words or fewer."],
+                        ],
+                        "required": ["card", "reason"],
+                    ],
+                ],
+                "plan": [
+                    "type": "string",
+                    "description": "60 words or fewer: game plan, key cards, and any caveats.",
+                ],
+            ],
+            "required": ["colors", "archetype", "main_deck", "basic_lands", "plan"],
+        ],
+    ]
+
     func analyze(
         imageJPEG: Data,
         systemPrompt: String,
         ratingsBlock: String?,
         userText: String
     ) async throws -> PackAnalysis {
-        var request = URLRequest(url: Self.endpoint)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 90
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-
         var system: [[String: Any]] = [["type": "text", "text": systemPrompt]]
         if let ratingsBlock {
             system.append(["type": "text", "text": ratingsBlock])
@@ -73,28 +127,61 @@ struct ClaudeClient {
         // Cache the system prompt + ratings so each pick only pays for the screenshot.
         system[system.count - 1]["cache_control"] = ["type": "ephemeral"]
 
-        let body: [String: Any] = [
-            "model": model,
-            "max_tokens": 1500,
-            "system": system,
-            "tools": [Self.tool],
-            "tool_choice": ["type": "tool", "name": "submit_picks"],
-            "messages": [
-                [
-                    "role": "user",
-                    "content": [
-                        [
-                            "type": "image",
-                            "source": [
-                                "type": "base64",
-                                "media_type": "image/jpeg",
-                                "data": imageJPEG.base64EncodedString(),
-                            ],
-                        ],
-                        ["type": "text", "text": userText],
-                    ],
+        let content: [[String: Any]] = [
+            [
+                "type": "image",
+                "source": [
+                    "type": "base64",
+                    "media_type": "image/jpeg",
+                    "data": imageJPEG.base64EncodedString(),
                 ],
             ],
+            ["type": "text", "text": userText],
+        ]
+
+        let input = try await callTool(
+            Self.pickTool, system: system, content: content,
+            maxTokens: 1500, timeout: 90, emptyMessage: "Claude's reply didn't include any picks."
+        )
+        var analysis = try JSONDecoder().decode(PackAnalysis.self, from: input)
+        analysis.picks = Array(analysis.picks.prefix(3))
+        return analysis
+    }
+
+    /// Text-only request: the pool and its ratings are small enough that caching isn't worth it.
+    func buildDeck(systemPrompt: String, userText: String) async throws -> DeckBuild {
+        let input = try await callTool(
+            Self.deckTool,
+            system: [["type": "text", "text": systemPrompt]],
+            content: [["type": "text", "text": userText]],
+            maxTokens: 4000, timeout: 150, emptyMessage: "Claude's reply didn't include a deck."
+        )
+        return try JSONDecoder().decode(DeckBuild.self, from: input)
+    }
+
+    /// Sends one user turn with the tool forced, and returns the tool input as JSON data.
+    private func callTool(
+        _ tool: [String: Any],
+        system: [[String: Any]],
+        content: [[String: Any]],
+        maxTokens: Int,
+        timeout: TimeInterval,
+        emptyMessage: String
+    ) async throws -> Data {
+        var request = URLRequest(url: Self.endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = timeout
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+
+        let body: [String: Any] = [
+            "model": model,
+            "max_tokens": maxTokens,
+            "system": system,
+            "tools": [tool],
+            "tool_choice": ["type": "tool", "name": tool["name"] as? String ?? ""],
+            "messages": [["role": "user", "content": content]],
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
@@ -106,17 +193,16 @@ struct ClaudeClient {
 
         guard
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let content = json["content"] as? [[String: Any]],
-            let toolUse = content.first(where: { ($0["type"] as? String) == "tool_use" }),
+            let blocks = json["content"] as? [[String: Any]],
+            let toolUse = blocks.first(where: { ($0["type"] as? String) == "tool_use" }),
             let input = toolUse["input"]
         else {
-            throw AppError("Claude's reply didn't include any picks.")
+            throw AppError(emptyMessage)
         }
-
-        let inputData = try JSONSerialization.data(withJSONObject: input)
-        var analysis = try JSONDecoder().decode(PackAnalysis.self, from: inputData)
-        analysis.picks = Array(analysis.picks.prefix(3))
-        return analysis
+        if (json["stop_reason"] as? String) == "max_tokens" {
+            throw AppError("Claude's reply was cut off. Try again.")
+        }
+        return try JSONSerialization.data(withJSONObject: input)
     }
 
     private static func errorMessage(status: Int, data: Data) -> String {

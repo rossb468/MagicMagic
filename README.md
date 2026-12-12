@@ -23,7 +23,8 @@ Rerun `xcodegen` after pulling changes that add or remove files.
 
 - With a pack on screen, press **⌃⌥⌘P** (or click **Analyze**).
 - Click the card you took to log it. The draft history goes into the next request, so Claude knows your pool and what wheels.
-- Use **New Draft** before each draft.
+- When the draft ends, click **Build your deck** in the panel (or the stack icon, or **Build Deck…** in the menu). Claude builds a 40-card deck from your logged picks, with a mana curve, basics split and sideboard options. Type a change (for example "splash the red removal") and click **Rebuild** to revise it. **Copy List** copies it as text.
+- Use **New Draft** before each draft. It also clears the deck.
 
 If the hotkey doesn't fire while the VM has focus, the VM is capturing the keystroke. Use the panel's Analyze button, or check your VM's keyboard settings so macOS shortcuts pass through.
 
@@ -40,7 +41,7 @@ then run `xcodegen` again.
 
 ## Layout
 
-- `App/`: app entry point, `AppState` (draft + analysis flow), window management
+- `App/`: app entry point, `AppState` (draft, analysis and deck flow), window management
 - `Services/`: Claude API client, 17lands ratings, ScreenCaptureKit capture, hotkey, Keychain
 - `Models/`: data types, prompt, settings
-- `Views/`: floating panel, settings, menu
+- `Views/`: floating pick panel, deck panel, settings, menu

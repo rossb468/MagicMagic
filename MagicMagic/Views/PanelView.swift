@@ -74,6 +74,15 @@ struct PanelView: View {
             Text("With a pack on screen, press \(AppState.hotKeyLabel) or Analyze.")
                 .foregroundStyle(.secondary)
         }
+        if app.picks.count >= 40 {
+            Button {
+                app.openDeck()
+            } label: {
+                Label(app.deck == nil ? "Draft done? Build your deck" : "Show your deck",
+                      systemImage: "rectangle.stack")
+            }
+            .controlSize(.large)
+        }
     }
 
     private func results(_ analysis: PackAnalysis) -> some View {
@@ -141,6 +150,14 @@ struct PanelView: View {
                 .disabled(app.picks.isEmpty)
 
             Spacer()
+
+            Button {
+                app.openDeck()
+            } label: {
+                Image(systemName: "rectangle.stack")
+            }
+            .help("Build Deck")
+            .disabled(app.picks.isEmpty)
 
             Button("New Draft") { app.newDraft() }
                 .disabled(app.picks.isEmpty && app.analysis == nil)

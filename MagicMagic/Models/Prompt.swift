@@ -49,4 +49,69 @@ enum Prompt {
         lines.append("Recommend the top 3 picks from the current booster in the screenshot.")
         return lines.joined(separator: "\n")
     }
+
+    // MARK: - Deckbuilding
+
+    static let deckSystem = """
+    You are an expert Magic: The Gathering Limited player helping a player build a 40-card deck \
+    from their Magic Online (MTGO) draft pool. The request lists the cards they drafted, with \
+    17lands ratings where available.
+
+    Build the strongest 40-card deck:
+    - Use only cards from the pool, and no more copies than the pool has. Basic lands are unlimited.
+    - Usually 17 lands and 23 spells. Use 16 lands for a low, aggressive curve, 18 for a top-heavy \
+    deck or a real splash.
+    - Usually two colors. Splash a third only for strong payoffs with fixing in the pool, and keep \
+    splash cards to two or three.
+    - Aim for about 14 to 17 creatures unless the deck has a clear non-creature plan, a smooth curve \
+    with enough 2-drops, and as much good removal as the colors allow.
+    - Treat GIH WR as the baseline for card quality. It comes from MTG Arena drafts, but card \
+    quality carries over. Let curve and synergy outweigh small rating gaps.
+    - Split basics by the colored mana the spells need, leaning toward the color of the early drops.
+    - Nonbasic lands from the pool go in main_deck with kind "land". Basics go only in basic_lands. \
+    main_deck counts plus basic_lands must total exactly 40.
+
+    The pool is what the player logged during the draft and may be missing a few picks. If it's \
+    too thin for a full deck, build the best 40 you can and say what's short in plan.
+
+    If the player asks for a change, make it. If it makes the deck worse, say why in plan. \
+    Always answer with the submit_deck tool.
+    """
+
+    static func deckUserText(
+        pool: [String],
+        rating: (String) -> CardRating?,
+        previous: DeckBuild?,
+        request: String?
+    ) -> String {
+        var lines = ["Draft pool (\(pool.count) cards). name | color | rarity | GIH WR | IWD:"]
+        for (name, count) in CardName.grouped(pool) {
+            let prefix = count > 1 ? "\(count)x " : ""
+            if let r = rating(name) {
+                let gih = r.gihWR.map(Stat.percent) ?? "-"
+                let iwd = r.iwd.map(Stat.points) ?? "-"
+                lines.append("\(prefix)\(name) | \(r.color ?? "-") | \(r.rarity ?? "-") | \(gih) | \(iwd)")
+            } else {
+                lines.append("\(prefix)\(name) | no rating")
+            }
+        }
+
+        if let previous, let request, !request.isEmpty {
+            lines.append("")
+            lines.append("Your previous build (\(previous.archetype)):")
+            for entry in previous.mainDeck {
+                lines.append("\(entry.count) \(entry.card)")
+            }
+            for (name, count) in previous.basics.entries {
+                lines.append("\(count) \(name)")
+            }
+            lines.append("")
+            lines.append("The player asks: \(request)")
+            lines.append("Rebuild the deck with that in mind.")
+        } else {
+            lines.append("")
+            lines.append("Build the best 40-card deck from this pool.")
+        }
+        return lines.joined(separator: "\n")
+    }
 }
