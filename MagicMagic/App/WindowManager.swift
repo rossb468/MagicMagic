@@ -14,7 +14,7 @@ final class WindowManager {
                 title: "MagicMagic",
                 size: NSSize(width: 340, height: 460),
                 autosaveName: "MagicMagicPanel",
-                content: PanelView(ratings: app.ratings).environmentObject(app)
+                content: PanelView(settings: app.settings, ratings: app.ratings).environmentObject(app)
             )
         }
         panel?.orderFrontRegardless()
@@ -69,6 +69,9 @@ final class WindowManager {
             )
             window.title = "MagicMagic Settings"
             window.isReleasedWhenClosed = false
+            // Float and follow the user, so it isn't left behind Xcode or a full-screen VM.
+            window.level = .floating
+            window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
             window.contentView = NSHostingView(
                 rootView: SettingsView(settings: app.settings, ratings: app.ratings)
             )
@@ -77,5 +80,7 @@ final class WindowManager {
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+        // macOS can refuse the activation above; show the window anyway.
+        settingsWindow?.orderFrontRegardless()
     }
 }

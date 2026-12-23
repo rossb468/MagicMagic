@@ -3,6 +3,7 @@ import SwiftUI
 /// The floating panel that sits next to the VM.
 struct PanelView: View {
     @EnvironmentObject private var app: AppState
+    @ObservedObject var settings: SettingsStore
     @ObservedObject var ratings: RatingsStore
     @State private var otherCard = ""
 
@@ -10,6 +11,14 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             statusLine
+            if !settings.hasAPIKey {
+                Button {
+                    app.showSettings()
+                } label: {
+                    Label("Add your Anthropic API key", systemImage: "key")
+                }
+                .controlSize(.large)
+            }
             if let analysis = app.analysis {
                 results(analysis)
             } else {
