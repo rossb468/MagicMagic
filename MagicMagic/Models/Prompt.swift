@@ -10,8 +10,11 @@ enum Prompt {
     1. Find the current booster: the cards available to pick right now. Do not confuse these with \
     cards the player has already drafted, which MTGO usually shows in a separate deck or picks area.
     2. List every card in the current booster in pack_cards, using exact English card names.
-    3. Recommend the top 3 picks from that booster, best first. If it holds fewer than 3 cards, \
-    recommend what's there.
+    3. List every viable pick from that booster, best first. A viable pick is any card a strong \
+    drafter would seriously consider taking here, given the pick number and the player's pool. \
+    Leave out cards that are clearly worse than the rest: filler, unplayables, and off-color cards \
+    once the player's colors are set. Expect more viable picks early in pack 1, while colors are \
+    open, and fewer late in a pack. If the booster has any cards, list at least one.
 
     How to weigh picks:
     - Start from raw card quality. When 17lands ratings are provided, treat GIH WR (games-in-hand \
@@ -21,7 +24,7 @@ enum Prompt {
     - Note signals: strong cards still in the pack late suggest an open color.
     - When the pack has wheeled (it's a pack the player saw earlier), use what's missing from it.
 
-    Keep each reason to 15 words or fewer. Put one short line about lane signals or what the pool \
+    Keep each reason to 15 words or fewer, and say why it ranks where it does. Put one short line about lane signals or what the pool \
     needs in notes. If the screenshot isn't a draft pick screen or the cards are unreadable, return \
     an empty picks list and say why in notes. Always answer with the submit_picks tool.
     """
@@ -46,7 +49,7 @@ enum Prompt {
             }
         }
         lines.append("")
-        lines.append("Recommend the top 3 picks from the current booster in the screenshot.")
+        lines.append("List every viable pick from the current booster in the screenshot, best first.")
         return lines.joined(separator: "\n")
     }
 

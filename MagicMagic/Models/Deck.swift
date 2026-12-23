@@ -109,7 +109,7 @@ struct DeckBuild: Codable, Equatable {
         archetype = (try? c.decodeIfPresent(String.self, forKey: .archetype)) ?? ""
         mainDeck = Self.merged((try? c.decodeIfPresent([DeckCard].self, forKey: .mainDeck)) ?? [])
         basics = (try? c.decodeIfPresent(BasicLands.self, forKey: .basics)) ?? BasicLands()
-        sideboardOptions = (try? c.decodeIfPresent([DeckSuggestion].self, forKey: .sideboardOptions)) ?? []
+        sideboardOptions = Array(((try? c.decodeIfPresent([DeckSuggestion].self, forKey: .sideboardOptions)) ?? []).prefix(5))
         plan = (try? c.decodeIfPresent(String.self, forKey: .plan)) ?? ""
         builtFromPicks = (try? c.decodeIfPresent(Int.self, forKey: .builtFromPicks)) ?? 0
     }

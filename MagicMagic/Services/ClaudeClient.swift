@@ -9,9 +9,11 @@ struct ClaudeClient {
 
     private static let pickTool: [String: Any] = [
         "name": "submit_picks",
-        "description": "Report the cards in the current booster and the top 3 picks.",
+        "description": "Report the cards in the current booster and every viable pick, best first.",
+        "strict": true,
         "input_schema": [
             "type": "object",
+            "additionalProperties": false,
             "properties": [
                 "pack_number": [
                     "type": "integer",
@@ -33,10 +35,10 @@ struct ClaudeClient {
                 ],
                 "picks": [
                     "type": "array",
-                    "maxItems": 3,
-                    "description": "Top picks from the current booster, best first.",
+                    "description": "Every viable pick from the current booster, best first. Leave out clearly worse cards.",
                     "items": [
                         "type": "object",
+                        "additionalProperties": false,
                         "properties": [
                             "card": ["type": "string"],
                             "reason": ["type": "string", "description": "15 words or fewer."],
@@ -56,8 +58,10 @@ struct ClaudeClient {
     private static let deckTool: [String: Any] = [
         "name": "submit_deck",
         "description": "Report the 40-card deck built from the player's pool.",
+        "strict": true,
         "input_schema": [
             "type": "object",
+            "additionalProperties": false,
             "properties": [
                 "colors": [
                     "type": "string",
@@ -72,9 +76,10 @@ struct ClaudeClient {
                     "description": "Every non-basic card in the 40, including nonbasic lands from the pool. No basic lands.",
                     "items": [
                         "type": "object",
+                        "additionalProperties": false,
                         "properties": [
                             "card": ["type": "string", "description": "Exact English name, as in the pool."],
-                            "count": ["type": "integer", "minimum": 1],
+                            "count": ["type": "integer", "description": "Copies in the 40, at least 1."],
                             "mana_value": ["type": "integer", "description": "Printed mana value (front face). 0 for lands."],
                             "kind": ["type": "string", "enum": ["creature", "noncreature", "land"]],
                         ],
@@ -83,21 +88,22 @@ struct ClaudeClient {
                 ],
                 "basic_lands": [
                     "type": "object",
+                    "additionalProperties": false,
                     "properties": [
-                        "plains": ["type": "integer", "minimum": 0],
-                        "island": ["type": "integer", "minimum": 0],
-                        "swamp": ["type": "integer", "minimum": 0],
-                        "mountain": ["type": "integer", "minimum": 0],
-                        "forest": ["type": "integer", "minimum": 0],
+                        "plains": ["type": "integer"],
+                        "island": ["type": "integer"],
+                        "swamp": ["type": "integer"],
+                        "mountain": ["type": "integer"],
+                        "forest": ["type": "integer"],
                     ],
                     "required": ["plains", "island", "swamp", "mountain", "forest"],
                 ],
                 "sideboard_options": [
                     "type": "array",
-                    "maxItems": 5,
-                    "description": "Pool cards left out that are worth bringing in, and when.",
+                    "description": "Up to 5 pool cards left out that are worth bringing in, and when.",
                     "items": [
                         "type": "object",
+                        "additionalProperties": false,
                         "properties": [
                             "card": ["type": "string"],
                             "reason": ["type": "string", "description": "15 words or fewer."],
@@ -141,11 +147,9 @@ struct ClaudeClient {
 
         let input = try await callTool(
             Self.pickTool, system: system, content: content,
-            maxTokens: 1500, timeout: 90, emptyMessage: "Claude's reply didn't include any picks."
+            maxTokens: 16000, timeout: 120, emptyMessage: "Claude's reply didn't include any picks."
         )
-        var analysis = try JSONDecoder().decode(PackAnalysis.self, from: input)
-        analysis.picks = Array(analysis.picks.prefix(3))
-        return analysis
+        return try JSONDecoder().decode(PackAnalysis.self, from: input)
     }
 
     /// Text-only request: the pool and its ratings are small enough that caching isn't worth it.
@@ -154,12 +158,17 @@ struct ClaudeClient {
             Self.deckTool,
             system: [["type": "text", "text": systemPrompt]],
             content: [["type": "text", "text": userText]],
-            maxTokens: 4000, timeout: 150, emptyMessage: "Claude's reply didn't include a deck."
+            maxTokens: 16000, timeout: 180, emptyMessage: "Claude's reply didn't include a deck."
         )
         return try JSONDecoder().decode(DeckBuild.self, from: input)
     }
 
-    /// Sends one user turn with the tool forced, and returns the tool input as JSON data.
+    /// Sends one user turn and returns the tool's input as JSON data.
+    ///
+    /// Sonnet 5.5 and Opus 5.5 reject a forced tool_choice, so the tool is offered with
+    /// tool_choice auto and strict: true (schema-valid input), and the system prompt tells
+    /// Claude to always answer with it. Auto doesn't guarantee a call, so a reply without
+    /// one is retried once.
     private func callTool(
         _ tool: [String: Any],
         system: [[String: Any]],
@@ -180,29 +189,40 @@ struct ClaudeClient {
             "max_tokens": maxTokens,
             "system": system,
             "tools": [tool],
-            "tool_choice": ["type": "tool", "name": tool["name"] as? String ?? ""],
+            "tool_choice": ["type": "auto", "disable_parallel_tool_use": true],
             "messages": [["role": "user", "content": content]],
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else {
-            throw AppError(Self.errorMessage(status: status, data: data))
-        }
+        let toolName = tool["name"] as? String ?? ""
+        for attempt in 1...2 {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else {
+                throw AppError(Self.errorMessage(status: status, data: data))
+            }
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw AppError(emptyMessage)
+            }
 
-        guard
-            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let blocks = json["content"] as? [[String: Any]],
-            let toolUse = blocks.first(where: { ($0["type"] as? String) == "tool_use" }),
-            let input = toolUse["input"]
-        else {
-            throw AppError(emptyMessage)
+            switch json["stop_reason"] as? String {
+            case "max_tokens":
+                throw AppError("Claude's reply was cut off. Try again.")
+            case "refusal":
+                throw AppError("Claude declined this request. Try again, or pick another model in Settings.")
+            default:
+                break
+            }
+
+            let blocks = json["content"] as? [[String: Any]] ?? []
+            if let toolUse = blocks.first(where: {
+                ($0["type"] as? String) == "tool_use" && ($0["name"] as? String) == toolName
+            }), let input = toolUse["input"] {
+                return try JSONSerialization.data(withJSONObject: input)
+            }
+            if attempt == 2 { break }
         }
-        if (json["stop_reason"] as? String) == "max_tokens" {
-            throw AppError("Claude's reply was cut off. Try again.")
-        }
-        return try JSONSerialization.data(withJSONObject: input)
+        throw AppError(emptyMessage)
     }
 
     private static func errorMessage(status: Int, data: Data) -> String {

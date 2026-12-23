@@ -1,6 +1,6 @@
 # MagicMagic
 
-A macOS menu bar app that captures your Magic Online draft (running in a Windows VM) with a hotkey, sends it to Claude, and shows the top 3 picks in a floating panel.
+A macOS menu bar app that captures your Magic Online draft (running in a Windows VM) with a hotkey, sends it to Claude, and lists every viable pick, best first, in a floating panel.
 
 ## Setup
 

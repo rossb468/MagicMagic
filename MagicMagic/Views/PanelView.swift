@@ -87,23 +87,32 @@ struct PanelView: View {
 
     private func results(_ analysis: PackAnalysis) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if analysis.picks.isEmpty {
-                Text("No picks. Couldn't read a pack.").foregroundStyle(.secondary)
-            }
-            ForEach(Array(analysis.picks.enumerated()), id: \.offset) { index, recommendation in
-                PickRow(
-                    rank: index + 1,
-                    recommendation: recommendation,
-                    rating: ratings.rating(for: recommendation.card)
-                ) {
-                    app.recordPick(recommendation.card)
-                }
-            }
             if let notes = analysis.notes, !notes.isEmpty {
                 Text(notes)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if analysis.picks.isEmpty {
+                Text("No picks. Couldn't read a pack.").foregroundStyle(.secondary)
+            } else {
+                Text(viableSummary(analysis))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(analysis.picks.enumerated()), id: \.offset) { index, recommendation in
+                            PickRow(
+                                rank: index + 1,
+                                recommendation: recommendation,
+                                rating: ratings.rating(for: recommendation.card)
+                            ) {
+                                app.recordPick(recommendation.card)
+                            }
+                        }
+                    }
+                    .padding(.trailing, 4)
+                }
             }
             HStack {
                 TextField("Took something else…", text: $otherCard)
@@ -169,6 +178,13 @@ struct PanelView: View {
             }
             .help("Settings")
         }
+    }
+
+    private func viableSummary(_ analysis: PackAnalysis) -> String {
+        let viable = analysis.picks.count
+        let noun = viable == 1 ? "viable pick" : "viable picks"
+        guard !analysis.packCards.isEmpty else { return "\(viable) \(noun)" }
+        return "\(viable) \(noun) of \(analysis.packCards.count) cards"
     }
 
     private func recordOther() {
