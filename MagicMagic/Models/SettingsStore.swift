@@ -19,6 +19,7 @@ final class SettingsStore: ObservableObject {
         static let setCode = "setCode"
         static let format = "format"
         static let captureTarget = "captureTarget"
+        static let fadePanel = "fadePanel"
     }
 
     private static let apiKeyAccount = "anthropic-api-key"
@@ -46,6 +47,11 @@ final class SettingsStore: ObservableObject {
         }
     }
 
+    /// Make the pick panel mostly see-through when there's nothing to read on it.
+    @Published var fadePanel: Bool {
+        didSet { defaults.set(fadePanel, forKey: Keys.fadePanel) }
+    }
+
     @Published private(set) var hasAPIKey: Bool
 
     init() {
@@ -58,6 +64,7 @@ final class SettingsStore: ObservableObject {
         } else {
             captureTarget = nil
         }
+        fadePanel = d.bool(forKey: Keys.fadePanel)
         hasAPIKey = !(Keychain.read(account: Self.apiKeyAccount) ?? "").isEmpty
     }
 

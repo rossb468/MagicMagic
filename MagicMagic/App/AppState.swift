@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 
 @MainActor
@@ -11,6 +12,7 @@ final class AppState: ObservableObject {
     }
 
     static let hotKeyLabel = "⌃⌥⌘P"
+    static let hideHotKeyLabel = "⌃⌥⌘H"
 
     @Published var status: Status = .idle
     @Published private(set) var analysis: PackAnalysis?
@@ -22,6 +24,7 @@ final class AppState: ObservableObject {
     let settings = SettingsStore()
     let ratings = RatingsStore()
     private let windows = WindowManager()
+    private var fadeUpdates: AnyCancellable?
 
     var isBusy: Bool { status == .capturing || status == .thinking }
     var isBuildingDeck: Bool { deckStatus == .capturing || deckStatus == .thinking }
@@ -36,11 +39,19 @@ final class AppState: ObservableObject {
         if !settings.setCode.isEmpty {
             Task { await ratings.load(set: settings.setCode, format: settings.format, force: false) }
         }
+        // Fade only while there's nothing to read: not during an analysis, with picks up, or on an error.
+        fadeUpdates = Publishers.CombineLatest4(settings.$fadePanel, settings.$hasAPIKey, $status, $analysis)
+            .map { fade, hasKey, status, analysis in
+                fade && hasKey && status == .idle && analysis == nil
+            }
+            .removeDuplicates()
+            .sink { [windows] in windows.setPanelFaded($0) }
         showPanel()
         if !settings.hasAPIKey { showSettings() }
     }
 
     func showPanel() { windows.showPanel(self) }
+    func togglePanels() { windows.togglePanels(self) }
     func showSettings() { windows.showSettings(self) }
     func showDeck() { windows.showDeck(self) }
 

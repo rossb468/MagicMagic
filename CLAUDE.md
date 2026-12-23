@@ -10,13 +10,14 @@ macOS menu bar app (SwiftUI + AppKit) for Magic: The Gathering drafting. I play 
 - No sandbox, no hardened runtime. Ad-hoc signed unless DEVELOPMENT_TEAM is set in project.yml.
 
 ## Architecture
-- App/MagicMagicApp.swift: MenuBarExtra + AppDelegate (registers the hotkey, calls AppState.launch()).
+- App/MagicMagicApp.swift: MenuBarExtra + AppDelegate (registers the hotkeys, calls AppState.launch()).
 - App/AppState.swift: @MainActor hub. Capture → Claude → result flow, pick history, status, and the deck build.
 - App/WindowManager.swift: floating non-activating NSPanels (pick panel and deck panel; they show over full-screen VMs) and the settings window.
+- App/FadingPanel.swift: NSPanel that drops to 15% alpha until hovered. AppState.launch decides when the pick panel fades.
 - Services/ClaudeClient.swift: URLSession call to the Messages API. Structured JSON comes from a strict tool (submit_picks for a pack, submit_deck for the deck) with tool_choice auto, because Sonnet 5.5 and Opus 5.5 reject a forced tool_choice; a reply without the tool call is retried once. The pick request's system prompt + ratings are prompt-cached; the deck request isn't cached, includes a screenshot when one can be captured, and sends ratings for the pool's cards only.
 - Services/RatingsStore.swift: 17lands card ratings, cached 24h in Application Support, rendered as a table in the system prompt.
 - Services/ScreenCapturer.swift: ScreenCaptureKit. Captures the chosen window (match by bundle ID, then title, then the app's largest window) or the main display.
-- Services/HotKey.swift: Carbon RegisterEventHotKey (no Accessibility permission needed). Default ⌃⌥⌘P.
+- Services/HotKey.swift: Carbon RegisterEventHotKey (no Accessibility permission needed). ⌃⌥⌘P analyzes, ⌃⌥⌘H hides or shows the panels. Give each HotKey its own id.
 - Services/Keychain.swift: the API key lives only in the Keychain.
 - Models/Prompt.swift: system prompts and per-request text. Picks: pick history, plus full pack contents for the current pack round, for wheel tracking. Deck: the pool with ratings, plus the previous build when the user asks for a change.
 - Models/Deck.swift: DeckBuild (submit_deck result, saved to deck.json; screenCards are pool cards read from the screen, kept through change requests and re-read on a plain rebuild), DeckCheck (40-card and in-pool checks, computed sideboard), CardName matching.

@@ -42,6 +42,20 @@ struct PanelView: View {
             Text("\(app.picks.count) picked")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Button {
+                settings.fadePanel.toggle()
+            } label: {
+                Image(systemName: settings.fadePanel ? "circle.dotted" : "circle.lefthalf.filled")
+            }
+            .buttonStyle(.borderless)
+            .help(settings.fadePanel ? "Stop fading the panel" : "Fade the panel when it's idle. Point at it to see it.")
+            Button {
+                app.togglePanels()
+            } label: {
+                Image(systemName: "eye.slash")
+            }
+            .buttonStyle(.borderless)
+            .help("Hide. Press \(AppState.hideHotKeyLabel) to bring it back.")
         }
     }
 

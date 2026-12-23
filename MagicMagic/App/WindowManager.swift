@@ -4,8 +4,10 @@ import SwiftUI
 /// Owns the floating pick panel, the deck panel and the settings window.
 @MainActor
 final class WindowManager {
-    private var panel: NSPanel?
-    private var deckPanel: NSPanel?
+    private var panel: FadingPanel?
+    private var deckPanel: FadingPanel?
+    private var deckWasVisible = false
+    private var panelFaded = false
     private var settingsWindow: NSWindow?
 
     func showPanel(_ app: AppState) {
@@ -16,8 +18,28 @@ final class WindowManager {
                 autosaveName: "MagicMagicPanel",
                 content: PanelView(settings: app.settings, ratings: app.ratings).environmentObject(app)
             )
+            panel?.isFaded = panelFaded
         }
         panel?.orderFrontRegardless()
+    }
+
+    /// Fades the pick panel until the pointer is over it. The deck panel never fades.
+    func setPanelFaded(_ faded: Bool) {
+        panelFaded = faded
+        panel?.isFaded = faded
+    }
+
+    /// Hides the pick and deck panels, or brings back what was showing.
+    func togglePanels(_ app: AppState) {
+        let deckVisible = deckPanel?.isVisible ?? false
+        if panel?.isVisible ?? false || deckVisible {
+            deckWasVisible = deckVisible
+            panel?.orderOut(nil)
+            deckPanel?.orderOut(nil)
+        } else {
+            showPanel(app)
+            if deckWasVisible { showDeck(app) }
+        }
     }
 
     func showDeck(_ app: AppState) {
@@ -38,8 +60,8 @@ final class WindowManager {
         size: NSSize,
         autosaveName: String,
         content: some View
-    ) -> NSPanel {
-        let panel = NSPanel(
+    ) -> FadingPanel {
+        let panel = FadingPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
             backing: .buffered,
@@ -52,6 +74,7 @@ final class WindowManager {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: content)
+        panel.trackHover()
         if !panel.setFrameUsingName(autosaveName) {
             panel.center()
         }
