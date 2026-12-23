@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The floating deck panel: Claude's 40-card build from the logged pool.
+/// The floating deck panel: Claude's 40-card build from the drafted pool.
 struct DeckView: View {
     @EnvironmentObject private var app: AppState
     @ObservedObject var ratings: RatingsStore
@@ -11,7 +11,7 @@ struct DeckView: View {
         VStack(alignment: .leading, spacing: 10) {
             statusLine
             if let deck = app.deck {
-                let check = DeckCheck(deck: deck, pool: app.pool)
+                let check = DeckCheck(deck: deck, pool: app.pool + app.screenCards)
                 header(deck)
                 ScrollView {
                     deckBody(deck, check: check)
@@ -33,17 +33,17 @@ struct DeckView: View {
     @ViewBuilder
     private var statusLine: some View {
         switch app.deckStatus {
-        case .thinking:
+        case .capturing, .thinking:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("Building from \(app.picks.count) picks…").font(.callout).foregroundStyle(.secondary)
+                Text(app.picks.isEmpty ? "Building from the MTGO window…" : "Building from \(app.picks.count) picks…").font(.callout).foregroundStyle(.secondary)
             }
         case .error(let message):
             Label(message, systemImage: "exclamationmark.triangle")
                 .font(.callout)
                 .foregroundStyle(.red)
                 .fixedSize(horizontal: false, vertical: true)
-        case .idle, .capturing:
+        case .idle:
             EmptyView()
         }
     }
@@ -52,15 +52,15 @@ struct DeckView: View {
     private var emptyState: some View {
         if !app.isBuildingDeck {
             Text(app.picks.isEmpty
-                 ? "Log your picks during the draft, then build a deck here."
-                 : "Build a 40-card deck from your \(app.picks.count) logged picks.")
+                 ? "No picks logged. Open MTGO's deckbuilding screen and Claude will read your pool from it."
+                 : "Build a 40-card deck from your \(app.picks.count) logged picks. Open MTGO's deckbuilding screen first to fill in any you missed.")
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 app.buildDeckFromUI()
             } label: {
                 Label("Build Deck", systemImage: "sparkles")
             }
-            .disabled(app.picks.isEmpty)
         }
     }
 
@@ -92,6 +92,13 @@ struct DeckView: View {
                 Label(problem, systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !app.screenCards.isEmpty {
+                Label("Read from screen, not logged: \(screenCardList)", systemImage: "eye")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -197,6 +204,12 @@ struct DeckView: View {
                     .foregroundStyle(.tertiary)
             }
         }
+    }
+
+    private var screenCardList: String {
+        CardName.grouped(app.screenCards)
+            .map { $0.count > 1 ? "\($0.count) \($0.name)" : $0.name }
+            .joined(separator: ", ")
     }
 
     // MARK: - Actions

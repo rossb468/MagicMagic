@@ -14,6 +14,10 @@ enum CardName {
         return x == y || x.hasPrefix(y + " // ") || y.hasPrefix(x + " // ")
     }
 
+    static func isBasic(_ name: String) -> Bool {
+        ["plains", "island", "swamp", "mountain", "forest"].contains(normalize(name))
+    }
+
     /// Counts per name, in first-seen order.
     static func grouped(_ names: [String]) -> [(name: String, count: Int)] {
         var order: [String] = []
@@ -92,6 +96,8 @@ struct DeckBuild: Codable, Equatable {
     var basics: BasicLands
     var sideboardOptions: [DeckSuggestion]
     var plan: String
+    /// Pool cards Claude read from the MTGO window that weren't logged, one entry per copy.
+    var screenCards: [String]
     /// How many picks were logged when this was built (set locally, not by Claude).
     var builtFromPicks: Int
 
@@ -100,6 +106,7 @@ struct DeckBuild: Codable, Equatable {
         case mainDeck = "main_deck"
         case basics = "basic_lands"
         case sideboardOptions = "sideboard_options"
+        case screenCards = "cards_from_screen"
         case builtFromPicks = "built_from_picks"
     }
 
@@ -111,7 +118,21 @@ struct DeckBuild: Codable, Equatable {
         basics = (try? c.decodeIfPresent(BasicLands.self, forKey: .basics)) ?? BasicLands()
         sideboardOptions = Array(((try? c.decodeIfPresent([DeckSuggestion].self, forKey: .sideboardOptions)) ?? []).prefix(5))
         plan = (try? c.decodeIfPresent(String.self, forKey: .plan)) ?? ""
+        screenCards = ((try? c.decodeIfPresent([String].self, forKey: .screenCards)) ?? [])
+            .filter { !CardName.isBasic($0) }
         builtFromPicks = (try? c.decodeIfPresent(Int.self, forKey: .builtFromPicks)) ?? 0
+    }
+
+    /// Screen cards still missing from the log. Any logged since this build no longer count,
+    /// so a card isn't in the pool twice.
+    func unloggedScreenCards(picks: [String]) -> [String] {
+        var remaining = screenCards
+        for name in picks.dropFirst(builtFromPicks) {
+            if let i = remaining.firstIndex(where: { CardName.matches($0, name) }) {
+                remaining.remove(at: i)
+            }
+        }
+        return remaining
     }
 
     var total: Int { mainDeck.reduce(0) { $0 + $1.count } + basics.total }
@@ -146,7 +167,7 @@ struct DeckBuild: Codable, Equatable {
     }
 }
 
-/// Checks a build against the logged pool.
+/// Checks a build against the pool: logged picks plus cards read from the screen.
 struct DeckCheck {
     let sideboard: [(name: String, count: Int)]
     let problems: [String]
@@ -170,7 +191,7 @@ struct DeckCheck {
             problems.append("This build has \(deck.total) cards, not 40.")
         }
         if !missing.isEmpty {
-            problems.append("Not in your logged pool: \(missing.joined(separator: ", ")).")
+            problems.append("Not in your pool: \(missing.joined(separator: ", ")).")
         }
         self.problems = problems
     }

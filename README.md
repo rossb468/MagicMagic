@@ -23,7 +23,7 @@ Rerun `xcodegen` after pulling changes that add or remove files.
 
 - With a pack on screen, press **⌃⌥⌘P** (or click **Analyze**).
 - Click the card you took to log it. The draft history goes into the next request, so Claude knows your pool and what wheels.
-- When the draft ends, click **Build your deck** in the panel (or the stack icon, or **Build Deck…** in the menu). Claude builds a 40-card deck from your logged picks, with a mana curve, basics split and sideboard options. Type a change (for example "splash the red removal") and click **Rebuild** to revise it. **Copy List** copies it as text.
+- When the draft ends, open MTGO's deckbuilding screen and click **Build your deck** in the panel (or the stack icon, or **Build Deck…** in the menu). Claude builds a 40-card deck from your logged picks plus any pool cards it can see on screen that you didn't log (the deck panel lists those), with a mana curve, basics split and sideboard options. Type a change (for example "splash the red removal") and click **Rebuild** to revise it. **Copy List** copies it as text.
 - Use **New Draft** before each draft. It also clears the deck.
 
 If the hotkey doesn't fire while the VM has focus, the VM is capturing the keystroke. Use the panel's Analyze button, or check your VM's keyboard settings so macOS shortcuts pass through.

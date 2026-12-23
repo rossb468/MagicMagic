@@ -74,8 +74,14 @@ enum Prompt {
     - Nonbasic lands from the pool go in main_deck with kind "land". Basics go only in basic_lands. \
     main_deck counts plus basic_lands must total exactly 40.
 
-    The pool is what the player logged during the draft and may be missing a few picks. If it's \
-    too thin for a full deck, build the best 40 you can and say what's short in plan.
+    The pool is what the player logged during the draft and may be missing a few picks. If a \
+    screenshot is included and shows the player's pool or MTGO's deckbuilding screen, compare it \
+    with the listed pool. Put each card copy the list is missing in cards_from_screen, and treat \
+    those cards as part of the pool. Only include cards you can read clearly. Never include basic \
+    lands, cards already listed, or cards from a booster still being drafted. If the screenshot \
+    doesn't show the pool, ignore it and leave cards_from_screen empty.
+
+    If the pool is too thin for a full deck, build the best 40 you can and say what's short in plan.
 
     If the player asks for a change, make it. If it makes the deck worse, say why in plan. \
     Always answer with the submit_deck tool.
@@ -85,7 +91,8 @@ enum Prompt {
         pool: [String],
         rating: (String) -> CardRating?,
         previous: DeckBuild?,
-        request: String?
+        request: String?,
+        hasScreenshot: Bool
     ) -> String {
         var lines = ["Draft pool (\(pool.count) cards). name | color | rarity | GIH WR | IWD:"]
         for (name, count) in CardName.grouped(pool) {
@@ -97,6 +104,11 @@ enum Prompt {
             } else {
                 lines.append("\(prefix)\(name) | no rating")
             }
+        }
+
+        if hasScreenshot {
+            lines.append("")
+            lines.append("The screenshot shows the MTGO window right now. Check it for pool cards missing from the list above.")
         }
 
         if let previous, let request, !request.isEmpty {

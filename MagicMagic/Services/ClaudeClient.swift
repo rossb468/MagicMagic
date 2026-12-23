@@ -1,6 +1,6 @@
 import Foundation
 
-/// Minimal Anthropic Messages API client. Forces a tool call so the reply is structured JSON.
+/// Minimal Anthropic Messages API client. Replies come back as structured JSON through a strict tool.
 struct ClaudeClient {
     let apiKey: String
     let model: String
@@ -63,6 +63,11 @@ struct ClaudeClient {
             "type": "object",
             "additionalProperties": false,
             "properties": [
+                "cards_from_screen": [
+                    "type": "array",
+                    "items": ["type": "string"],
+                    "description": "Pool cards visible in the screenshot but missing from the listed pool, exact English names, one entry per missing copy. Empty if none.",
+                ],
                 "colors": [
                     "type": "string",
                     "description": "Deck colors in WUBRG letters, lowercase for a splash, e.g. UB or UBr.",
@@ -116,7 +121,7 @@ struct ClaudeClient {
                     "description": "60 words or fewer: game plan, key cards, and any caveats.",
                 ],
             ],
-            "required": ["colors", "archetype", "main_deck", "basic_lands", "plan"],
+            "required": ["cards_from_screen", "colors", "archetype", "main_deck", "basic_lands", "plan"],
         ],
     ]
 
@@ -134,14 +139,7 @@ struct ClaudeClient {
         system[system.count - 1]["cache_control"] = ["type": "ephemeral"]
 
         let content: [[String: Any]] = [
-            [
-                "type": "image",
-                "source": [
-                    "type": "base64",
-                    "media_type": "image/jpeg",
-                    "data": imageJPEG.base64EncodedString(),
-                ],
-            ],
+            Self.imageBlock(imageJPEG),
             ["type": "text", "text": userText],
         ]
 
@@ -152,15 +150,30 @@ struct ClaudeClient {
         return try JSONDecoder().decode(PackAnalysis.self, from: input)
     }
 
-    /// Text-only request: the pool and its ratings are small enough that caching isn't worth it.
-    func buildDeck(systemPrompt: String, userText: String) async throws -> DeckBuild {
+    /// Not prompt-cached: the pool and its ratings are small enough that it isn't worth it.
+    func buildDeck(imageJPEG: Data?, systemPrompt: String, userText: String) async throws -> DeckBuild {
+        var content: [[String: Any]] = [["type": "text", "text": userText]]
+        if let imageJPEG {
+            content.insert(Self.imageBlock(imageJPEG), at: 0)
+        }
         let input = try await callTool(
             Self.deckTool,
             system: [["type": "text", "text": systemPrompt]],
-            content: [["type": "text", "text": userText]],
+            content: content,
             maxTokens: 16000, timeout: 180, emptyMessage: "Claude's reply didn't include a deck."
         )
         return try JSONDecoder().decode(DeckBuild.self, from: input)
+    }
+
+    private static func imageBlock(_ jpeg: Data) -> [String: Any] {
+        [
+            "type": "image",
+            "source": [
+                "type": "base64",
+                "media_type": "image/jpeg",
+                "data": jpeg.base64EncodedString(),
+            ],
+        ]
     }
 
     /// Sends one user turn and returns the tool's input as JSON data.

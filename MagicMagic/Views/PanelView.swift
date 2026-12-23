@@ -166,10 +166,9 @@ struct PanelView: View {
                 Image(systemName: "rectangle.stack")
             }
             .help("Build Deck")
-            .disabled(app.picks.isEmpty)
 
             Button("New Draft") { app.newDraft() }
-                .disabled(app.picks.isEmpty && app.analysis == nil)
+                .disabled(app.picks.isEmpty && app.analysis == nil && app.deck == nil)
 
             Button {
                 app.showSettings()

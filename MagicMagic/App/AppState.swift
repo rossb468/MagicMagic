@@ -24,9 +24,11 @@ final class AppState: ObservableObject {
     private let windows = WindowManager()
 
     var isBusy: Bool { status == .capturing || status == .thinking }
-    var isBuildingDeck: Bool { deckStatus == .thinking }
+    var isBuildingDeck: Bool { deckStatus == .capturing || deckStatus == .thinking }
     /// The cards logged so far, one entry per copy.
     var pool: [String] { picks.map(\.taken) }
+    /// Cards the current build read from the MTGO window that still aren't logged.
+    var screenCards: [String] { deck?.unloggedScreenCards(picks: pool) ?? [] }
 
     func launch() {
         picks = DraftStorage.load()
@@ -87,9 +89,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Shows the current build, or builds one if there isn't one yet.
+    /// Shows the current build, or builds one if there isn't one yet and picks are logged.
     func openDeck() {
-        if deck == nil {
+        if deck == nil && !picks.isEmpty {
             buildDeckFromUI()
         } else {
             showDeck()
@@ -101,16 +103,25 @@ final class AppState: ObservableObject {
         Task { await buildDeck(request: request) }
     }
 
-    /// Builds a 40-card deck from the logged pool. With a request, revises the current build.
+    /// Builds a 40-card deck from the logged picks, plus any pool cards visible in the MTGO window.
+    /// With a request, revises the current build and keeps the cards it had read from the screen.
     func buildDeck(request: String? = nil) async {
         guard !isBuildingDeck else { return }
-        guard !picks.isEmpty else {
-            deckStatus = .error("Log some picks first.")
-            return
-        }
         guard let apiKey = settings.apiKey, !apiKey.isEmpty else {
             deckStatus = .error("Add your Anthropic API key in Settings.")
             showSettings()
+            return
+        }
+
+        deckStatus = .capturing
+        // The screenshot is optional: if it fails, build from the logged picks alone.
+        var jpeg: Data?
+        if ScreenCapturer.hasPermission(),
+           let image = try? await ScreenCapturer.capture(target: settings.captureTarget) {
+            jpeg = ImageEncoder.jpeg(from: image)
+        }
+        guard jpeg != nil || !picks.isEmpty else {
+            deckStatus = .error("No picks logged, and the MTGO window couldn't be captured.")
             return
         }
 
@@ -120,18 +131,24 @@ final class AppState: ObservableObject {
                 await ratings.load(set: settings.setCode, format: settings.format, force: false)
             }
             let trimmed = request?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isRevision = deck != nil && !(trimmed ?? "").isEmpty
+            let carried = isRevision ? screenCards : []
             let builtFrom = picks.count
             let client = ClaudeClient(apiKey: apiKey, model: settings.model)
             var result = try await client.buildDeck(
+                imageJPEG: jpeg,
                 systemPrompt: Prompt.deckSystem,
                 userText: Prompt.deckUserText(
-                    pool: pool,
+                    pool: pool + carried,
                     rating: { [ratings] in ratings.rating(for: $0) },
                     previous: deck,
-                    request: trimmed
+                    request: trimmed,
+                    hasScreenshot: jpeg != nil
                 )
             )
             result.builtFromPicks = builtFrom
+            // Without a screenshot there was nothing to read.
+            result.screenCards = carried + (jpeg == nil ? [] : result.screenCards)
             deck = result
             DeckStorage.save(result)
             deckStatus = .idle
