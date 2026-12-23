@@ -67,6 +67,7 @@ struct SettingsView: View {
                     if !ScreenCapturer.hasPermission() {
                         Button("Grant Screen Recording") {
                             ScreenCapturer.requestPermission()
+                            ScreenCapturer.openPermissionSettings()
                         }
                     }
                 }

@@ -22,15 +22,12 @@ targets:
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.games
         NSScreenCaptureUsageDescription: MagicMagic captures your draft window so Claude can recommend picks.
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rossbower.MagicMagic
-        # Ad-hoc signing so it builds with no setup. To stop macOS re-asking for
-        # Screen Recording / Keychain access after every rebuild, set your team:
-        #   CODE_SIGN_STYLE: Automatic
-        #   DEVELOPMENT_TEAM: YOURTEAMID
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGN_IDENTITY: "-"
-        DEVELOPMENT_TEAM: ""
+        # Signing lives in Signing.xcconfig. Settings here would override it.
         ENABLE_HARDENED_RUNTIME: NO
         ENABLE_APP_SANDBOX: NO

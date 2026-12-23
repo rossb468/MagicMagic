@@ -7,7 +7,7 @@ macOS menu bar app (SwiftUI + AppKit) for Magic: The Gathering drafting. I play 
 - After adding, removing or moving files, run `xcodegen`.
 - Build: `xcodebuild -project MagicMagic.xcodeproj -scheme MagicMagic -configuration Debug build`
 - Target macOS 14+, Swift 5 language mode. No third-party dependencies unless there's a strong reason.
-- No sandbox, no hardened runtime. Ad-hoc signed unless DEVELOPMENT_TEAM is set in project.yml.
+- No sandbox, no hardened runtime. Signing is in Signing.xcconfig: ad-hoc unless a gitignored Local.xcconfig sets a team. Ad-hoc builds lose Screen Recording and Keychain access on every rebuild.
 
 ## Architecture
 - App/MagicMagicApp.swift: MenuBarExtra + AppDelegate (registers the hotkeys, calls AppState.launch()).

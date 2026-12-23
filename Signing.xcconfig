@@ -1,0 +1,11 @@
+// Ad-hoc by default, so a fresh clone builds with no setup. macOS then treats every
+// build as a new app and forgets its Screen Recording and Keychain access.
+// To keep them, create Local.xcconfig (gitignored) with:
+//   CODE_SIGN_STYLE = Automatic
+//   CODE_SIGN_IDENTITY = Apple Development
+//   DEVELOPMENT_TEAM = YOURTEAMID
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

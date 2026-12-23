@@ -8,5 +8,8 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 
+# Your signing team
+Local.xcconfig
+
 # macOS
 .DS_Store

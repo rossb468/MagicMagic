@@ -32,14 +32,15 @@ If the hotkey doesn't fire while the VM has focus, the VM is capturing the keyst
 
 ## Signing note
 
-The project is ad-hoc signed so it builds with no setup. The downside is that macOS may ask again for Screen Recording and Keychain access after each rebuild. To fix that, set your team in `project.yml`:
+The project is ad-hoc signed so it builds with no setup. The downside is that macOS treats every rebuild as a new app, so it asks again for Screen Recording and Keychain access, even when System Settings shows MagicMagic as enabled. To fix that, create `Local.xcconfig` next to `project.yml` (it's gitignored):
 
-```yaml
-CODE_SIGN_STYLE: Automatic
-DEVELOPMENT_TEAM: YOURTEAMID
+```
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = YOURTEAMID
 ```
 
-then run `xcodegen` again.
+Then rebuild, clear the old permission with `tccutil reset ScreenCapture com.rossbower.MagicMagic`, and allow Screen Recording once more.
 
 ## Layout
 

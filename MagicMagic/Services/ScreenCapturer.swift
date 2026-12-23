@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import ScreenCaptureKit
@@ -21,8 +22,21 @@ struct WindowChoice: Identifiable, Hashable {
 enum ScreenCapturer {
     static func hasPermission() -> Bool { CGPreflightScreenCaptureAccess() }
 
-    @discardableResult
-    static func requestPermission() -> Bool { CGRequestScreenCaptureAccess() }
+    private static var hasAsked = false
+
+    /// Shows the system prompt, at most once per launch: a grant only takes effect after a relaunch.
+    @MainActor
+    static func requestPermission() {
+        guard !hasAsked else { return }
+        hasAsked = true
+        CGRequestScreenCaptureAccess()
+    }
+
+    @MainActor
+    static func openPermissionSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else { return }
+        NSWorkspace.shared.open(url)
+    }
 
     /// Normal-sized windows from other apps, for the picker in Settings.
     static func availableWindows() async throws -> [WindowChoice] {
