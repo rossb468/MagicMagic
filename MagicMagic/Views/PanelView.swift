@@ -146,6 +146,13 @@ struct PanelView: View {
                 .disabled(app.picks.isEmpty && app.analysis == nil)
 
             Button {
+                app.showDeck()
+            } label: {
+                Image(systemName: "rectangle.stack")
+            }
+            .help("Build a deck from your pool")
+
+            Button {
                 app.showSettings()
             } label: {
                 Image(systemName: "gearshape")

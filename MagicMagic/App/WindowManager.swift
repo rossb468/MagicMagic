@@ -6,6 +6,7 @@ import SwiftUI
 final class WindowManager {
     private var panel: NSPanel?
     private var settingsWindow: NSWindow?
+    private var deckWindow: NSWindow?
 
     func showPanel(_ app: AppState) {
         if panel == nil {
@@ -32,6 +33,28 @@ final class WindowManager {
             self.panel = panel
         }
         panel?.orderFrontRegardless()
+    }
+
+    func showDeck(_ app: AppState) {
+        if deckWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 380, height: 620),
+                styleMask: [.titled, .closable, .resizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Deck"
+            window.isReleasedWhenClosed = false
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            window.contentView = NSHostingView(rootView: DeckView().environmentObject(app))
+            if !window.setFrameUsingName("MagicMagicDeck") {
+                window.center()
+            }
+            window.setFrameAutosaveName("MagicMagicDeck")
+            deckWindow = window
+        }
+        deckWindow?.orderFrontRegardless()
     }
 
     func showSettings(_ app: AppState) {

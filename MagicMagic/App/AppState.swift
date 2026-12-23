@@ -16,6 +16,9 @@ final class AppState: ObservableObject {
     @Published private(set) var analysis: PackAnalysis?
     @Published private(set) var picks: [CardPick] = []
     @Published private(set) var lastTaken: String?
+    @Published private(set) var deck: DeckSuggestion?
+    @Published private(set) var isBuildingDeck = false
+    @Published private(set) var deckError: String?
 
     let settings = SettingsStore()
     let ratings = RatingsStore()
@@ -41,7 +44,7 @@ final class AppState: ObservableObject {
     }
 
     func analyze() async {
-        guard !isBusy else { return }
+        guard !isBusy, !isBuildingDeck else { return }
         guard let apiKey = settings.apiKey, !apiKey.isEmpty else {
             status = .error("Add your Anthropic API key in Settings.")
             showSettings()
@@ -80,6 +83,53 @@ final class AppState: ObservableObject {
         }
     }
 
+    func showDeck() { windows.showDeck(self) }
+
+    func buildDeckFromUI() {
+        showDeck()
+        Task { await buildDeck() }
+    }
+
+    /// Builds a 40-card deck from the logged picks, plus a screenshot in case the pool is on screen.
+    func buildDeck() async {
+        guard !isBuildingDeck, !isBusy else { return }
+        guard let apiKey = settings.apiKey, !apiKey.isEmpty else {
+            deckError = "Add your Anthropic API key in Settings."
+            showSettings()
+            return
+        }
+
+        isBuildingDeck = true
+        deckError = nil
+        defer { isBuildingDeck = false }
+
+        // The screenshot is optional: without permission, build from the logged picks alone.
+        var jpeg: Data?
+        if ScreenCapturer.hasPermission(),
+           let image = try? await ScreenCapturer.capture(target: settings.captureTarget) {
+            jpeg = ImageEncoder.jpeg(from: image)
+        }
+        guard jpeg != nil || !picks.isEmpty else {
+            deckError = "No picks logged and no screenshot available."
+            return
+        }
+
+        do {
+            if !settings.setCode.isEmpty && !ratings.isLoaded(set: settings.setCode, format: settings.format) {
+                await ratings.load(set: settings.setCode, format: settings.format, force: false)
+            }
+            let client = ClaudeClient(apiKey: apiKey, model: settings.model)
+            deck = try await client.buildDeck(
+                imageJPEG: jpeg,
+                systemPrompt: Prompt.deckSystem,
+                ratingsBlock: ratings.promptBlock(),
+                userText: Prompt.deckUserText(picks: picks, hasScreenshot: jpeg != nil)
+            )
+        } catch {
+            deckError = error.localizedDescription
+        }
+    }
+
     func recordPick(_ card: String) {
         let name = card.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
@@ -106,6 +156,8 @@ final class AppState: ObservableObject {
         picks = []
         analysis = nil
         lastTaken = nil
+        deck = nil
+        deckError = nil
         status = .idle
         DraftStorage.save(picks)
     }

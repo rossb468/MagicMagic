@@ -63,6 +63,54 @@ struct PackAnalysis: Decodable, Equatable {
     }
 }
 
+struct DeckCard: Decodable, Equatable {
+    let card: String
+    let count: Int
+
+    enum CodingKeys: String, CodingKey { case card, count }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        card = try c.decode(String.self, forKey: .card)
+        count = max(1, (try? c.decodeIfPresent(Int.self, forKey: .count)) ?? 1)
+    }
+}
+
+/// Claude's 40-card build, returned through the submit_deck tool.
+struct DeckSuggestion: Decodable, Equatable {
+    var archetype: String
+    var mainDeck: [DeckCard]
+    var basicLands: [DeckCard]
+    var sideboard: [String]
+    var notes: String?
+
+    enum CodingKeys: String, CodingKey {
+        case archetype
+        case mainDeck = "main_deck"
+        case basicLands = "basic_lands"
+        case sideboard
+        case notes
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        archetype = (try? c.decodeIfPresent(String.self, forKey: .archetype)) ?? "Deck"
+        mainDeck = (try? c.decodeIfPresent([DeckCard].self, forKey: .mainDeck)) ?? []
+        basicLands = (try? c.decodeIfPresent([DeckCard].self, forKey: .basicLands)) ?? []
+        sideboard = (try? c.decodeIfPresent([String].self, forKey: .sideboard)) ?? []
+        notes = try? c.decodeIfPresent(String.self, forKey: .notes)
+    }
+
+    var spellCount: Int { mainDeck.reduce(0) { $0 + $1.count } }
+    var landCount: Int { basicLands.reduce(0) { $0 + $1.count } }
+    var totalCount: Int { spellCount + landCount }
+
+    /// "1 Card Name" lines, the format MTGO and most deck sites accept.
+    var exportText: String {
+        (mainDeck + basicLands).map { "\($0.count) \($0.card)" }.joined(separator: "\n")
+    }
+}
+
 enum AppPaths {
     static var support: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

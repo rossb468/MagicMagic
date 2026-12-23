@@ -26,6 +26,50 @@ enum Prompt {
     an empty picks list and say why in notes. Always answer with the submit_picks tool.
     """
 
+    static let deckSystem = """
+    You are an expert Magic: The Gathering Limited deckbuilder. The player has finished a draft on \
+    Magic Online (MTGO) and needs a 40-card deck from their pool.
+
+    Rules:
+    - Use only cards from the pool. Never use more copies of a card than the pool has.
+    - Basic lands are free and unlimited.
+    - Build exactly 40 cards. Default to 17 lands and 23 spells; go to 16 lands only with a low curve.
+    - Usually play two colors. Splash a third only for strong cards, and only with fixing in the pool.
+    - Aim for a sensible curve, enough creatures for the archetype (often 14 to 17), and as much \
+    good removal as the colors allow.
+    - When 17lands ratings are provided, use GIH WR as a guide to card quality. They come from MTG \
+    Arena drafts, but card quality carries over.
+    - Split basics in proportion to each color's mana symbols, weighted toward early drops.
+
+    Order main_deck by mana value. Keep sideboard notes short and practical. Always answer with the \
+    submit_deck tool.
+    """
+
+    static func deckUserText(picks: [CardPick], hasScreenshot: Bool) -> String {
+        var lines: [String] = []
+        if picks.isEmpty {
+            lines.append("No picks were logged in the app.")
+        } else {
+            var counts: [String: Int] = [:]
+            var order: [String] = []
+            for pick in picks {
+                if counts[pick.taken] == nil { order.append(pick.taken) }
+                counts[pick.taken, default: 0] += 1
+            }
+            lines.append("Logged pool (\(picks.count) cards):")
+            for name in order {
+                lines.append("\(counts[name] ?? 1) \(name)")
+            }
+        }
+        if hasScreenshot {
+            lines.append("")
+            lines.append("The screenshot shows the MTGO window. If it shows the pool or deckbuilding screen, include any pool cards visible there that the logged list is missing. Ignore it if it doesn't show the pool.")
+        }
+        lines.append("")
+        lines.append("Build the best 40-card deck from this pool.")
+        return lines.joined(separator: "\n")
+    }
+
     static func userText(picks: [CardPick]) -> String {
         var lines: [String] = []
         if picks.isEmpty {

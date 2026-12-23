@@ -8,6 +8,8 @@ struct MenuContent: View {
         Button("Analyze Pack  \(AppState.hotKeyLabel)") { app.analyzeFromUI() }
             .disabled(app.isBusy)
         Button("Show Panel") { app.showPanel() }
+        Button("Build Deck…") { app.buildDeckFromUI() }
+            .disabled(app.isBusy || app.isBuildingDeck)
         Divider()
         Button("Undo Last Pick") { app.undoLastPick() }
             .disabled(app.picks.isEmpty)
